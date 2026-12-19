@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<!--
+  Drawn to Fly · 纸上飞行（Jacky 的航空探索站）
+  一屏式首屏：移轴微缩沙盘完整展示飞机整机，标题叠加其上，作者介绍在右下角
+  四个模块按钮暂时隐藏（代码保留，搜索 .modules-section 即可恢复）
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Drawn to Fly · 纸上飞行 | Jacky 的航空探索站</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;   /* 一屏展示，不滚动 */
+  }
+
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: #2b3a45;
+    background-color: #f7f3e9;
+    line-height: 1.7;
+  }
+
+  /* ===== 首屏：移轴沙盘全屏背景 ===== */
+  .hero {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 60px 24px 96px;
+    overflow: hidden;
+  }
+
+  /* 沙盘舞台：背景用米白纸张色，与图片边缘自然融合，不露硬边 */
+  .tilt-stage {
+    --tilt: 54deg;
+    --pan: 0deg;
+    --focus: 58%;
+    --band: 34%;
+    position: absolute;
+    inset: 0;
+    perspective: 1200px;
+    perspective-origin: 50% 24%;
+    /* 背景色取样自图片画纸边缘（浅灰白），与画纸自然衔接 */
+    background: radial-gradient(ellipse at 50% 30%, #f0efec 0%, #e7e5e1 52%, #dedbd7 100%);
+    z-index: 0;
+  }
+
+  .tilt-plane {
+    position: absolute;
+    /* 略大于视口即可：图片完整显示，倾斜后边缘与米白背景融合 */
+    inset: -6% -3%;
+    transform: rotateX(var(--tilt)) rotateZ(var(--pan));
+    transform-origin: center center;
+    transform-style: preserve-3d;
+    transition: transform 0.18s ease-out;
+    animation: sandboxFloat 8s ease-in-out infinite;
+    /* 四周柔和渐隐，让画纸边缘融入背景，不露梯形硬边 */
+    -webkit-mask-image: radial-gradient(ellipse 66% 70% at 50% 48%, #000 46%, transparent 82%);
+    mask-image: radial-gradient(ellipse 66% 70% at 50% 48%, #000 46%, transparent 82%);
+  }
+
+  @keyframes sandboxFloat {
+    0%, 100% { translate: 0 0; }
+    50%      { translate: 0 -8px; }
+  }
+
+  .tilt-plane img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;   /* 完整显示飞机整机，包括机尾 */
+    display: block;
+    pointer-events: none;
+    user-select: none;
+    filter: saturate(1.45) contrast(1.08) brightness(1);
+    /* 顶部轻微渐隐，让照片纸边融进背景 */
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 7%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 7%);
+  }
+
+  /* 底层模糊层：顶部渐隐 + 远处景深，两层遮罩相乘 */
+  .tilt-plane .layer-blur {
+    filter: blur(8px) saturate(1.25);
+    -webkit-mask-image:
+      linear-gradient(to bottom, transparent 0%, #000 7%),
+      linear-gradient(to bottom,
+        #000 0%, #000 calc(var(--focus) - var(--band) - 22%),
+        transparent calc(var(--focus) - var(--band) + 12%));
+    -webkit-mask-composite: source-in;
+    mask-image:
+      linear-gradient(to bottom, transparent 0%, #000 7%),
+      linear-gradient(to bottom,
+        #000 0%, #000 calc(var(--focus) - var(--band) - 22%),
+        transparent calc(var(--focus) - var(--band) + 12%));
+    mask-composite: intersect;
+  }
+
+  .tilt-stage .vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    /* 无暗角、无泛白：完全还原图片本身的颜色 */
+    background: none;
+  }
+
+  /* 标题后面的柔白光晕：只覆盖文字区域，四周不泛白、还原背景本色 */
+  .hero-glow {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(ellipse 34% 26% at 50% 42%,
+        rgba(247,243,233,0.62) 0%,
+        rgba(247,243,233,0.3) 55%,
+        transparent 100%);
+  }
+
+  /* 标题内容 */
+  .hero-content {
+    position: relative;
+    z-index: 2;
+    max-width: 820px;
+    pointer-events: none;
+  }
+
+  .en-title {
+    font-family: "Snell Roundhand", "Apple Chancery", "Segoe Script", cursive;
+    font-size: clamp(48px, 9vw, 104px);
+    font-weight: 400;
+    line-height: 1;
+    color: #1e435c;
+    letter-spacing: 1px;
+    text-shadow: 0 3px 18px rgba(255,255,255,0.9), 0 1px 0 rgba(255,255,255,0.8);
+  }
+
+  .en-title .to {
+    font-size: 0.55em;
+    font-style: italic;
+    color: #c98b3f;
+    vertical-align: 0.12em;
+    margin: 0 0.08em;
+  }
+
+  .en-title::after {
+    content: "";
+    display: block;
+    width: min(360px, 60vw);
+    height: 9px;
+    margin: 16px auto 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M2 5 Q 20 1 38 5 T 74 5 T 110 5 T 146 5 T 182 5 T 198 5' fill='none' stroke='%23d99448' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x center / 120px 9px;
+  }
+
+  .cn-title {
+    margin-top: 22px;
+    font-size: clamp(15px, 2.2vw, 20px);
+    letter-spacing: 5px;
+    color: #3a5466;
+  }
+
+  .intro {
+    margin: 22px auto 0;
+    max-width: 600px;
+    font-size: 15px;
+    color: #3a5466;
+    background: rgba(255,253,247,0.7);
+    padding: 12px 20px;
+    border-radius: 16px 10px 18px 12px;
+  }
+
+  .intro strong { color: #22587d; }
+
+  /* 底部控制条：半透明玻璃感 */
+  .tilt-controls {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 20px;
+    padding: 9px 18px;
+    background: rgba(255,253,247,0.82);
+    border: 1.5px solid rgba(109,151,184,0.5);
+    border-radius: 16px 8px 16px 8px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 3px 5px 16px rgba(60, 90, 115, 0.16);
+    font-size: 13px;
+    color: #4a6476;
+    white-space: nowrap;
+  }
+
+  .tilt-controls label { display: flex; align-items: center; gap: 7px; }
+  .tilt-controls input[type="range"] { width: 110px; accent-color: #2c6390; }
+
+  .drag-tip {
+    position: absolute;
+    bottom: 68px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    font-size: 12px;
+    color: #5b7a95;
+    letter-spacing: 1px;
+    background: rgba(255,253,247,0.6);
+    padding: 3px 12px;
+    border-radius: 10px;
+    pointer-events: none;
+  }
+
+  /* ===== 作者介绍：右下角小卡片（默认精简，点击弹窗看详情） ===== */
+  .about-card {
+    position: absolute;
+    right: 26px;
+    bottom: 26px;
+    z-index: 4;
+    width: 292px;
+    text-align: left;
+    background: rgba(255,253,247,0.9);
+    border: 1.5px solid rgba(109,151,184,0.55);
+    border-radius: 18px 12px 20px 14px;
+    box-shadow: 4px 6px 18px rgba(60, 90, 115, 0.16);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    padding: 14px 16px 12px;
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .about-card:hover {
+    transform: translateY(-3px) rotate(-0.5deg);
+    box-shadow: 6px 10px 24px rgba(60, 90, 115, 0.24);
+  }
+  .about-card:focus-visible { outline: 2px solid #2c6390; outline-offset: 2px; }
+
+  .about-hint {
+    display: inline-block;
+    margin-top: 10px;
+    font-size: 11px;
+    color: #2b5d80;
+    letter-spacing: 0.5px;
+  }
+  .about-hint::after { content: " →"; }
+
+  .about-head { display: flex; align-items: center; gap: 11px; }
+
+  .about-head .portrait {
+    width: 54px;
+    height: 54px;
+    flex: none;
+    object-fit: cover;
+    border: 2px solid #b9cbd8;
+    border-radius: 48% 52% 46% 54% / 52% 46% 54% 48%;
+  }
+
+  .about-name { font-size: 15px; color: #234256; font-weight: 700; }
+  .about-tagline { display: block; font-size: 11px; color: #6d8ca3; margin-top: 2px; }
+
+  .about-card p {
+    font-size: 12px;
+    color: #4a5c68;
+    line-height: 1.7;
+    margin-top: 9px;
+  }
+
+  .about-card .signature {
+    margin-top: 8px;
+    font-size: 19px;
+    color: #3a6d94;
+    transform: rotate(-3deg);
+    transform-origin: left center;
+    font-family: "Snell Roundhand", "Apple Chancery", cursive;
+  }
+
+  /* ===== 作者介绍弹窗 ===== */
+  .modal-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(28, 46, 60, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.22s ease, visibility 0.22s ease;
+  }
+  .modal-mask.open { opacity: 1; visibility: visible; }
+
+  .modal-box {
+    position: relative;
+    width: min(560px, 100%);
+    max-height: 86vh;
+    overflow-y: auto;
+    text-align: left;
+    background: #fffdf7;
+    background-image: repeating-linear-gradient(0deg, transparent, transparent 31px, rgba(90,110,130,.05) 32px);
+    border: 2px solid #b9cbd8;
+    border-radius: 24px 16px 26px 18px;
+    box-shadow: 8px 12px 40px rgba(20, 40, 55, 0.3);
+    padding: 34px 38px 30px;
+    transform: translateY(16px) scale(0.97);
+    transition: transform 0.24s cubic-bezier(.2,.8,.2,1);
+  }
+  .modal-mask.open .modal-box { transform: translateY(0) scale(1); }
+
+  .modal-close {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    width: 34px;
+    height: 34px;
+    border: 1.5px solid #b9cbd8;
+    border-radius: 50%;
+    background: #f7f3e9;
+    color: #4a6476;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .modal-close:hover { background: #e8eef2; color: #1d4a68; }
+
+  .modal-box h2 { font-size: 26px; color: #234256; }
+  .modal-box .tagline {
+    display: inline-block;
+    font-size: 13px;
+    color: #5b7a95;
+    border-bottom: 2px solid #e0a458;
+    margin: 6px 0 16px;
+  }
+  .modal-portrait {
+    width: 92px;
+    height: 92px;
+    object-fit: cover;
+    float: right;
+    margin: 0 0 10px 16px;
+    border: 2px solid #b9cbd8;
+    border-radius: 48% 52% 46% 54% / 52% 46% 54% 48%;
+  }
+  .modal-box p { color: #4a5c68; font-size: 14px; line-height: 1.9; margin-bottom: 10px; }
+  .modal-box .signature {
+    clear: both;
+    margin-top: 12px;
+    font-size: 28px;
+    color: #3a6d94;
+    transform: rotate(-3deg);
+    transform-origin: left center;
+    font-family: "Snell Roundhand", "Apple Chancery", cursive;
+  }
+
+  /* ===== 两侧模块抽屉：吸附边缘，悬停/点击展开 ===== */
+  .modules-section { display: none; }
+
+  .side-drawer {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 6;
+  }
+  .drawer-right { right: 0; }
+
+  .drawer-panel {
+    position: relative;
+    width: 240px;
+    padding: 14px 12px 12px;
+    background: rgba(255, 253, 247, 0.93);
+    border: 1.5px solid rgba(109, 151, 184, 0.55);
+    box-shadow: 3px 6px 20px rgba(60, 90, 115, 0.18);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: transform 0.28s cubic-bezier(.2,.8,.2,1);
+  }
+  .drawer-right .drawer-panel {
+    border-right: none;
+    border-radius: 16px 0 0 16px;
+    transform: translateX(100%);
+  }
+  .side-drawer:hover .drawer-panel,
+  .side-drawer.open .drawer-panel { transform: translateX(0); }
+
+  /* 把手：收起时唯一可见的部分，贴在屏幕边缘 */
+  .drawer-handle {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 14px 8px;
+    background: rgba(43, 93, 128, 0.92);
+    color: #fffdf7;
+    cursor: pointer;
+    box-shadow: 2px 4px 14px rgba(30, 60, 80, 0.28);
+    transition: background 0.18s ease;
+  }
+  .drawer-handle:hover { background: rgba(29, 74, 104, 0.97); }
+  .drawer-right .drawer-handle { right: 100%; border-radius: 12px 0 0 12px; }
+  .handle-arrow { font-size: 18px; line-height: 1; }
+  .handle-text {
+    writing-mode: vertical-rl;
+    letter-spacing: 3px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .drawer-title {
+    font-size: 11px;
+    color: #6d8ca3;
+    letter-spacing: 2px;
+    text-align: center;
+    margin-bottom: 9px;
+  }
+
+  .mini-module {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px;
+    margin-bottom: 6px;
+    text-decoration: none;
+    border: 1px dashed #c6d3dc;
+    border-radius: 12px 5px 12px 5px;
+    background: rgba(255, 255, 255, 0.55);
+    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  .mini-module:last-child { margin-bottom: 0; }
+  .mini-module:hover { background: #fff; border-color: #8aa6bd; }
+  .drawer-right .mini-module:hover { transform: translateX(-3px); }
+  .mini-module img {
+    width: 48px;
+    height: 48px;
+    flex: none;
+    object-fit: cover;
+    border: 1px solid #d3dde4;
+    border-radius: 8px;
+  }
+  .mini-info { min-width: 0; }
+  .mini-name {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: #234256;
+    white-space: nowrap;
+  }
+  .mini-num { color: #c98b3f; margin-right: 5px; }
+
+  @media (max-width: 720px) {
+    .hero { padding: 50px 16px 150px; justify-content: flex-start; }
+    .hero-content { margin-top: 6vh; }
+    .tilt-controls { bottom: 14px; }
+    .drag-tip { display: none; }
+    .about-card {
+      left: 16px; right: 16px; bottom: 62px;
+      width: auto; padding: 10px 14px;
+    }
+    .about-head .portrait { width: 44px; height: 44px; }
+    .about-card .signature { display: none; }  /* 小屏精简 */
+    .about-card .about-hint { margin-top: 6px; }
+    .modal-box { padding: 28px 22px 24px; }
+    .modal-portrait { width: 74px; height: 74px; }
+    /* 小屏收窄抽屉；展开/收起统一由 hover 或点击后的 .open 控制 */
+    .drawer-panel { width: 220px; padding: 11px 10px 9px; }
+    .drawer-handle { padding: 12px 7px; }
+    .about-card { z-index: 3; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- 首屏：移轴微缩沙盘作为全屏背景 + Drawn to Fly 标题 -->
+  <section class="hero" id="hero">
+    <div class="tilt-stage" id="tiltStage">
+      <div class="tilt-plane">
+        <img src="images/hero-plane.jpg" alt="微缩沙盘地面">
+        <img class="layer-blur" src="images/hero-plane.jpg" alt="远处景深模糊层">
+      </div>
+      <div class="vignette"></div>
+    </div>
+
+    <div class="hero-glow"></div>
+
+    <div class="hero-content">
+      <h1 class="en-title">Drawn <span class="to">to</span> Fly</h1>
+      <p class="cn-title">纸上飞行 · Jacky 的航空探索站</p>
+      <p class="intro">
+        从一张手绘的飞机开始，把它<strong>拆开</strong>、调整，再试着让它<strong>飞起来</strong>。
+        这里是我和飞机一起提问、实验、犯错和再试的地方。
+      </p>
+    </div>
+
+    <div class="drag-tip">↕ 拖动背景，调整沙盘视角</div>
+
+    <div class="tilt-controls" id="tiltControls">
+      <label>清晰范围 <input type="range" id="bandRange" min="14" max="48" value="34"></label>
+    </div>
+
+    <!-- 作者介绍：右下角，默认精简，点击弹窗看详情 -->
+    <div class="about-card" id="aboutCard" role="button" tabindex="0" aria-haspopup="dialog" aria-label="查看作者介绍">
+      <div class="about-head">
+        <img class="portrait" src="images/module-flight.png" alt="作者介绍配图（占位）">
+        <div>
+          <span class="about-name">关于作者 · Jacky</span>
+          <span class="about-tagline">喜欢画飞机，也想知道它为什么能飞</span>
+        </div>
+      </div>
+      <span class="about-hint">点击了解 Jacky</span>
+    </div>
+  </section>
+
+  <!-- 作者介绍弹窗 -->
+  <div class="modal-mask" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-box">
+      <button class="modal-close" id="modalClose" aria-label="关闭">×</button>
+      <h2 id="modalTitle">关于作者 · Jacky</h2>
+      <span class="tagline">喜欢画飞机，也想知道它为什么能飞</span>
+      <img class="modal-portrait" src="images/module-flight.png" alt="作者介绍配图（占位）">
+      <p>我是一名七年级学生。最喜欢的事情是画飞机——把机身、机翼和尾翼一笔一笔描出来，然后想象它在天上飞的样子。</p>
+      <p>画得多了，问题也多了：机翼为什么要做成那个形状？迎角变大时会发生什么？遇上颠簸的时候，乘客应该看什么信息？这个网站就是我寻找答案的过程。</p>
+      <p>你会在这里看到我的原画怎样变成可以点击、可以调节、可以操作的网页。有些地方还在修改，欢迎你试一试，告诉我哪里没看懂。</p>
+      <div class="signature">Jacky ✈</div>
+    </div>
+  </div>
+
+  <!-- 右侧模块抽屉：4 个模块全部收纳，吸附边缘，悬停/点击展开 -->
+  <nav class="side-drawer drawer-right" id="drawerRight" aria-label="模块导航">
+    <div class="drawer-panel">
+      <div class="drawer-handle" role="button" tabindex="0" aria-label="展开模块导航">
+        <span class="handle-arrow">‹</span>
+        <span class="handle-text">模块导航</span>
+      </div>
+      <div class="drawer-title">探索模块 · 01—04</div>
+      <a class="mini-module" href="structure.html">
+        <img src="images/module-structure.png" alt="">
+        <span class="mini-info">
+          <span class="mini-name"><span class="mini-num">01</span>飞机结构拆解</span>
+        </span>
+      </a>
+      <a class="mini-module" href="wind-tunnel.html">
+        <img src="images/module-wind-tunnel.png" alt="">
+        <span class="mini-info">
+          <span class="mini-name"><span class="mini-num">02</span>参数化虚拟风洞</span>
+        </span>
+      </a>
+      <a class="mini-module" href="safety.html">
+        <img src="images/module-safety.png" alt="">
+        <span class="mini-info">
+          <span class="mini-name"><span class="mini-num">03</span>飞行安全情景</span>
+        </span>
+      </a>
+      <a class="mini-module" href="flight.html">
+        <img src="images/module-flight.png" alt="">
+        <span class="mini-info">
+          <span class="mini-name"><span class="mini-num">04</span>飞行模拟任务</span>
+        </span>
+      </a>
+    </div>
+  </nav>
+
+  <script>
+    // 移轴微缩沙盘：鼠标拖动画面调俯角/微摆，滑块调景深（无暗角，默认最亮）
+    var hero = document.getElementById('hero');
+    var stage = document.getElementById('tiltStage');
+    var controls = document.getElementById('tiltControls');
+    var aboutCard = document.getElementById('aboutCard');
+    var bandRange = document.getElementById('bandRange');
+    var DEFAULT_TILT = 54;
+    var currentTilt = DEFAULT_TILT;
+    var dragging = false;
+    var startX = 0, startY = 0, startTilt = DEFAULT_TILT, startPan = 0;
+
+    function apply() {
+      stage.style.setProperty('--tilt', currentTilt + 'deg');
+      stage.style.setProperty('--band', bandRange.value + '%');
+    }
+
+    function beginDrag(x, y) {
+      dragging = true;
+      startX = x; startY = y;
+      startTilt = currentTilt;
+      startPan = Number(stage.style.getPropertyValue('--pan').replace('deg','')) || 0;
+    }
+    function moveDrag(x, y) {
+      if (!dragging) return;
+      currentTilt = Math.max(30, Math.min(70, startTilt + (y - startY) * 0.12));
+      stage.style.setProperty('--pan', (startPan + (x - startX) * 0.04).toFixed(1) + 'deg');
+      apply();
+    }
+    function endDrag() { dragging = false; }
+
+    var drawerRight = document.getElementById('drawerRight');
+
+    hero.addEventListener('mousedown', function (e) {
+      if (controls.contains(e.target) || aboutCard.contains(e.target) ||
+          drawerRight.contains(e.target)) return;
+      beginDrag(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', function (e) { moveDrag(e.clientX, e.clientY); });
+    window.addEventListener('mouseup', endDrag);
+
+    hero.addEventListener('touchstart', function (e) {
+      if (controls.contains(e.target) || aboutCard.contains(e.target) ||
+          drawerRight.contains(e.target)) return;
+      var t = e.touches[0];
+      beginDrag(t.clientX, t.clientY);
+    }, { passive: true });
+    hero.addEventListener('touchmove', function (e) {
+      if (!dragging) return;
+      var t = e.touches[0];
+      moveDrag(t.clientX, t.clientY);
+    }, { passive: true });
+    hero.addEventListener('touchend', endDrag);
+
+    bandRange.addEventListener('input', apply);
+
+    // 作者介绍弹窗：点击右下角卡片打开，点关闭/遮罩/按 Esc 关闭
+    var modal = document.getElementById('aboutModal');
+    var modalClose = document.getElementById('modalClose');
+
+    function openModal() {
+      modal.classList.add('open');
+      modalClose.focus();
+    }
+    function closeModal() {
+      modal.classList.remove('open');
+      aboutCard.focus();
+    }
+
+    aboutCard.addEventListener('click', openModal);
+    aboutCard.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openModal(); }
+    });
+    modalClose.addEventListener('click', closeModal);
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) closeModal();   // 点遮罩空白处关闭
+    });
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+    });
+
+    // 右侧模块抽屉：点击把手切换展开/收起（兼容触屏与键盘）
+    var drawerHandle = drawerRight.querySelector('.drawer-handle');
+    function toggleDrawer() {
+      drawerRight.classList.toggle('open');
+    }
+    drawerHandle.addEventListener('click', toggleDrawer);
+    drawerHandle.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleDrawer(); }
+    });
+    // 点击抽屉以外区域收起
+    document.addEventListener('click', function (e) {
+      if (!drawerRight.contains(e.target)) drawerRight.classList.remove('open');
+    });
+
+    apply();
+  </script>
+</body>
+</html>
